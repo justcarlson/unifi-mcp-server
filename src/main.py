@@ -23,16 +23,21 @@ from .tools import firewall_zones as firewall_zones_tools
 from .tools import network_config as network_config_tools
 from .tools import networks as networks_tools
 from .tools import port_forwarding as port_fwd_tools
+from .tools import reference_data as ref_tools
 from .tools import site_manager as site_manager_tools
 from .tools import sites as sites_tools
+from .tools import content_filtering as content_filtering_tools
+from .tools import system_logs as system_logs_tools
 from .tools import traffic_flows as traffic_flows_tools
 from .tools import traffic_matching_lists as tml_tools
 from .tools import vouchers as vouchers_tools
-from .tools import reference_data as ref_tools
 from .tools import vpn as vpn_tools
 from .tools import site_vpn as site_vpn_tools
 from .tools import wans as wans_tools
 from .tools import wifi as wifi_tools
+from .tools import wifi_stats as wifi_stats_tools
+from .tools import alarms as alarms_tools
+from .tools import static_dns as static_dns_tools
 from .utils import get_logger
 
 # Initialize settings
@@ -610,17 +615,26 @@ async def locate_device(
 
 
 @mcp.tool()
-async def upgrade_device(
+async def acknowledge_alarm(
     site_id: str,
-    device_mac: str,
-    firmware_url: str | None = None,
+    alarm_id: str,
+    note: str | None = None,
     confirm: bool = False,
     dry_run: bool = False,
 ) -> dict:
-    """Trigger firmware upgrade for a device (requires confirm=True)."""
-    return await device_control_tools.upgrade_device(
-        site_id, device_mac, settings, firmware_url, confirm, dry_run
-    )
+    """Acknowledge an alarm (requires confirm=True).
+
+    Args:
+        site_id: Site identifier
+        alarm_id: Alarm identifier to acknowledge
+        note: Optional note to attach to acknowledgement
+        confirm: Must be True to execute the operation
+        dry_run: If True, validate but don't actually acknowledge
+
+    Returns:
+        Dictionary with acknowledgement result
+    """
+    return await alarms_tools.acknowledge_alarm(site_id, settings, alarm_id, note, confirm, dry_run)
 
 
 # Client Management Tools (Phase 4)
@@ -739,6 +753,49 @@ async def get_wlan_statistics(site_id: str, wlan_id: str | None = None) -> dict:
     return await wifi_tools.get_wlan_statistics(site_id, settings, wlan_id)
 
 
+# WiFi Statistics Tools (Phase 4 - TDD API Upgrade)
+@mcp.tool()
+async def get_wifi_ap_stats(
+    site_id: str, ap_mac: str | None = None, time_range: str = "24h"
+) -> dict:
+    """Get WiFi statistics for access points."""
+    return await wifi_stats_tools.get_wifi_ap_stats(site_id, settings, ap_mac, time_range)
+
+
+@mcp.tool()
+async def get_wifi_connectivity_metrics(
+    site_id: str,
+    ap_mac: str | None = None,
+    client_mac: str | None = None,
+    radio_band: str = "all",
+    time_range: str = "24h",
+) -> dict:
+    """Get WiFi connectivity health metrics."""
+    return await wifi_stats_tools.get_wifi_connectivity_metrics(
+        site_id, settings, ap_mac, client_mac, radio_band, time_range
+    )
+
+
+@mcp.tool()
+async def list_wifi_clients_by_ap(site_id: str, ap_mac: str) -> dict:
+    """List wireless clients connected to a specific access point."""
+    return await wifi_stats_tools.list_wifi_clients_by_ap(site_id, settings, ap_mac)
+
+
+@mcp.tool()
+async def get_wifi_stats_details(
+    site_id: str, ap_mac: str | None = None, time_range: str = "24h"
+) -> dict:
+    """Get detailed WiFi statistics with time-series data."""
+    return await wifi_stats_tools.get_wifi_stats_details(site_id, settings, ap_mac, time_range)
+
+
+@mcp.tool()
+async def get_wifi_health_summary(site_id: str, time_range: str = "24h") -> dict:
+    """Get aggregated WiFi health summary for a site."""
+    return await wifi_stats_tools.get_wifi_health_summary(site_id, settings, time_range)
+
+
 # Port Forwarding Management Tools (Phase 5)
 @mcp.tool()
 async def list_port_forwards(
@@ -819,6 +876,42 @@ async def get_client_dpi(
 async def get_application_info() -> dict:
     """Get UniFi Network application information."""
     return await application_tools.get_application_info(settings)
+
+
+# Content Filtering Tools
+@mcp.tool()
+async def list_content_categories(site_id: str) -> list[dict]:
+    """List all available content filtering categories."""
+    return await content_filtering_tools.list_content_categories(site_id, settings)
+
+
+@mcp.tool()
+async def get_content_filtering_config(site_id: str) -> dict:
+    """Get content filtering configuration for a site."""
+    return await content_filtering_tools.get_content_filtering_config(site_id, settings)
+
+
+@mcp.tool()
+async def update_content_filtering(
+    site_id: str,
+    enabled: bool | None = None,
+    blocked_categories: list[str] | None = None,
+    safe_search_enabled: bool | None = None,
+    block_page_enabled: bool | None = None,
+    confirm: bool = False,
+    dry_run: bool = False,
+) -> dict:
+    """Update content filtering configuration (requires confirm=True)."""
+    return await content_filtering_tools.update_content_filtering(
+        site_id,
+        settings,
+        enabled,
+        blocked_categories,
+        safe_search_enabled,
+        block_page_enabled,
+        confirm,
+        dry_run,
+    )
 
 
 # Pending Devices and Adoption Tools
@@ -1114,11 +1207,41 @@ async def delete_acl_rule(
     return await acls_tools.delete_acl_rule(site_id, acl_rule_id, settings, confirm, dry_run)
 
 
-# WAN Connections Tool
+# WAN Connections and Load Balancing Tools
 @mcp.tool()
 async def list_wan_connections(site_id: str) -> list[dict]:
     """List all WAN connections for a site."""
     return await wans_tools.list_wan_connections(site_id, settings)
+
+
+@mcp.tool()
+async def get_wan_load_balancing_config(site_id: str) -> dict:
+    """Get WAN load balancing configuration."""
+    return await wans_tools.get_wan_load_balancing_config(site_id, settings)
+
+
+@mcp.tool()
+async def get_wan_load_balancing_status(site_id: str) -> dict:
+    """Get real-time WAN load balancing status."""
+    return await wans_tools.get_wan_load_balancing_status(site_id, settings)
+
+
+@mcp.tool()
+async def get_wan_defaults(site_id: str) -> dict:
+    """Get WAN default configuration values."""
+    return await wans_tools.get_wan_defaults(site_id, settings)
+
+
+@mcp.tool()
+async def get_wan_enriched_configuration(site_id: str) -> list[dict]:
+    """Get enriched WAN configuration with statistics and provider info."""
+    return await wans_tools.get_wan_enriched_configuration(site_id, settings)
+
+
+@mcp.tool()
+async def get_wan_failover_history(site_id: str, limit: int | None = None) -> list[dict]:
+    """Get WAN failover event history."""
+    return await wans_tools.get_wan_failover_history(site_id, settings, limit)
 
 
 # DPI and Country Tools
@@ -1363,6 +1486,89 @@ async def delete_traffic_matching_list(
     return await tml_tools.delete_traffic_matching_list(site_id, list_id, settings, confirm, dry_run)
 
 
+# System Log Tools
+@mcp.tool()
+async def list_system_logs(
+    site_id: str,
+    category: str | None = None,
+    subcategory: str | None = None,
+    severity: str | None = None,
+    event: str | None = None,
+    time_range: str | None = None,
+    limit: int | None = None,
+    offset: int | None = None,
+) -> list[dict]:
+    """List system log entries with optional filtering.
+
+    Args:
+        site_id: Site identifier
+        category: Filter by category (SECURITY, SYSTEM, MONITORING, INTERNET, POWER)
+        subcategory: Filter by subcategory (e.g., SECURITY_FIREWALL, MONITORING_WIFI)
+        severity: Filter by severity (LOW, MEDIUM, HIGH, CRITICAL)
+        event: Filter by event type (e.g., BLOCKED_BY_FIREWALL)
+        time_range: Time range for logs (e.g., 24h, 7d, 30d)
+        limit: Maximum number of entries to return
+        offset: Number of entries to skip for pagination
+
+    Returns:
+        List of system log entries
+    """
+    return await system_logs_tools.list_system_logs(
+        site_id, settings, category, subcategory, severity, event, time_range, limit, offset
+    )
+
+
+@mcp.tool()
+async def get_system_log_counts(
+    site_id: str,
+    time_range: str | None = None,
+) -> dict:
+    """Get system log event counts by category and subcategory.
+
+    Args:
+        site_id: Site identifier
+        time_range: Time range for counts (e.g., 24h, 7d, 30d)
+
+    Returns:
+        Dictionary with events and subcategories count arrays
+    """
+    return await system_logs_tools.get_system_log_counts(site_id, settings, time_range)
+
+
+@mcp.tool()
+async def get_system_log_settings(site_id: str) -> dict:
+    """Get system log alert settings and notification preferences.
+
+    Args:
+        site_id: Site identifier
+
+    Returns:
+        Dictionary with alert_event_settings and setting_preference
+    """
+    return await system_logs_tools.get_system_log_settings(site_id, settings)
+
+
+@mcp.tool()
+async def search_system_logs(
+    site_id: str,
+    query: str,
+    limit: int | None = None,
+    time_range: str | None = None,
+) -> list[dict]:
+    """Search system logs by keyword, IP, MAC, or client name.
+
+    Args:
+        site_id: Site identifier
+        query: Search query (IP address, MAC address, or client name)
+        limit: Maximum number of results to return
+        time_range: Time range for search (e.g., 24h, 7d, 30d)
+
+    Returns:
+        List of matching system log entries
+    """
+    return await system_logs_tools.search_system_logs(site_id, settings, query, limit, time_range)
+
+
 # VPN Management Tools
 @mcp.tool()
 async def list_vpn_tunnels(
@@ -1467,6 +1673,156 @@ async def get_cross_site_statistics() -> dict:
 async def list_vantage_points() -> list[dict]:
     """List all Vantage Points."""
     return await site_manager_tools.list_vantage_points(settings)
+
+
+# Alarm Manager Tools (Phase 5 - TDD API Upgrade)
+@mcp.tool()
+async def list_alarms(
+    site_id: str,
+    severity: str | None = None,
+    status: str | None = None,
+    limit: int | None = None,
+) -> dict:
+    """List alarms for a site with optional filtering.
+
+    Args:
+        site_id: Site identifier
+        severity: Filter by severity (low, medium, high, critical)
+        status: Filter by status (active, acknowledged, resolved)
+        limit: Maximum number of alarms to return
+
+    Returns:
+        List of alarm dictionaries
+    """
+    return await alarms_tools.list_alarms(site_id, settings, severity, status, limit)
+
+
+@mcp.tool()
+async def get_alarm_manifest() -> dict:
+    """Get the alarm type manifest with all available alarm definitions.
+
+    Returns:
+        Dictionary with alarm type definitions and metadata
+    """
+    return await alarms_tools.get_alarm_manifest(settings)
+
+
+@mcp.tool()
+async def get_alarm_settings(site_id: str, scope: str) -> dict:
+    """Get alarm notification settings for a specific scope.
+
+    Args:
+        site_id: Site identifier
+        scope: Alarm scope (site, device, network, client)
+
+    Returns:
+        Dictionary with alarm settings for the scope
+    """
+    return await alarms_tools.get_alarm_settings(site_id, settings, scope)
+
+
+@mcp.tool()
+async def get_alarm_summary(site_id: str) -> dict:
+    """Get alarm summary statistics for a site.
+
+    Args:
+        site_id: Site identifier
+
+    Returns:
+        Dictionary with alarm counts by severity and status
+    """
+    return await alarms_tools.get_alarm_summary(site_id, settings)
+
+
+# Static DNS Tools (Phase 6 - TDD API Upgrade)
+@mcp.tool()
+async def list_static_dns_entries(
+    site_id: str,
+    limit: int | None = None,
+    offset: int | None = None,
+) -> dict:
+    """List static DNS entries for a site.
+
+    Args:
+        site_id: Site identifier
+        limit: Maximum number of entries to return
+        offset: Number of entries to skip
+
+    Returns:
+        Dictionary with entries list and total count
+    """
+    return await static_dns_tools.list_static_dns_entries(site_id, settings, limit, offset)
+
+
+@mcp.tool()
+async def list_static_dns_devices(
+    site_id: str,
+    limit: int | None = None,
+    offset: int | None = None,
+) -> dict:
+    """List devices with static DNS capability.
+
+    Args:
+        site_id: Site identifier
+        limit: Maximum number of devices to return
+        offset: Number of devices to skip
+
+    Returns:
+        Dictionary with devices list and total count
+    """
+    return await static_dns_tools.list_static_dns_devices(site_id, settings, limit, offset)
+
+
+@mcp.tool()
+async def create_static_dns_entry(
+    site_id: str,
+    hostname: str,
+    ip_address: str,
+    enabled: bool = True,
+    description: str | None = None,
+    confirm: bool = False,
+    dry_run: bool = False,
+) -> dict:
+    """Create a static DNS entry (requires confirm=True).
+
+    Args:
+        site_id: Site identifier
+        hostname: Hostname to resolve
+        ip_address: IP address to map to
+        enabled: Whether entry is active
+        description: Optional description
+        confirm: Must be True to execute
+        dry_run: If True, validate but don't create
+
+    Returns:
+        Created DNS entry or dry-run preview
+    """
+    return await static_dns_tools.create_static_dns_entry(
+        site_id, settings, hostname, ip_address, enabled, description, confirm, dry_run
+    )
+
+
+@mcp.tool()
+async def delete_static_dns_entry(
+    site_id: str,
+    entry_id: str,
+    confirm: bool = False,
+    dry_run: bool = False,
+) -> dict:
+    """Delete a static DNS entry (requires confirm=True).
+
+    Args:
+        site_id: Site identifier
+        entry_id: DNS entry ID to delete
+        confirm: Must be True to execute
+        dry_run: If True, validate but don't delete
+
+    Returns:
+        Deletion result or dry-run preview
+    """
+    return await static_dns_tools.delete_static_dns_entry(
+        site_id, settings, entry_id, confirm, dry_run
+    )
 
 
 # Additional MCP Resources
