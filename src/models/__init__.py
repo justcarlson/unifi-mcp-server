@@ -1,6 +1,26 @@
 """Data models for UniFi MCP Server."""
 
 from .acl import ACLRule
+from .static_dns import (
+    StaticDNSCreate,
+    StaticDNSDevice,
+    StaticDNSDevicesResponse,
+    StaticDNSEntry,
+    StaticDNSListResponse,
+)
+from .alarm import (
+    Alarm,
+    AlarmAcknowledgement,
+    AlarmCategory,
+    AlarmListResponse,
+    AlarmManifest,
+    AlarmManifestEntry,
+    AlarmScopeSettings,
+    AlarmSeverity,
+    AlarmStatus,
+    AlarmScope,
+    AlarmSummary,
+)
 from .backup import (
     BackupMetadata,
     BackupOperation,
@@ -12,6 +32,15 @@ from .backup import (
     RestoreStatus,
 )
 from .client import Client
+from .content_filtering import (
+    BlockedCategory,
+    ContentCategory,
+    ContentCategoryInfo,
+    ContentFilteringAction,
+    ContentFilteringConfig,
+    ContentFilteringProfile,
+    ContentFilteringUpdate,
+)
 from .device import Device
 from .dpi import Country, DPIApplication, DPICategory
 from .firewall_zone import FirewallZone
@@ -25,6 +54,19 @@ from .site_manager import (
     SiteHealthSummary,
     VantagePoint,
 )
+from .system_log import (
+    AlertEventSetting,
+    LogCategory,
+    LogSeverity,
+    LogStatus,
+    SettingPreference,
+    SystemLogCount,
+    SystemLogCountResponse,
+    SystemLogEntry,
+    SystemLogEntryList,
+    SystemLogEventParameter,
+    SystemLogSettings,
+)
 from .traffic_flow import FlowRisk, FlowStatistics, FlowView, TrafficFlow
 from .traffic_matching_list import (
     TrafficMatchingList,
@@ -34,7 +76,38 @@ from .traffic_matching_list import (
 )
 from .voucher import Voucher
 from .vpn import VPNServer, VPNTunnel
-from .wan import WANConnection
+from .wan import (
+    ServiceProvider,
+    WANConnection,
+    WANDefaults,
+    WANDetails,
+    WANEnrichedConfig,
+    WANEnrichedConfiguration,
+    WANInterface,
+    WANInterfaceMode,
+    WANInterfaceState,
+    WANInterfaceStatus,
+    WANLoadBalancingConfig,
+    WANLoadBalancingMode,
+    WANLoadBalancingStatus,
+    WANPeakUsage,
+    WANProviderCapabilities,
+    WANStatistics,
+)
+from .wifi_stats import (
+    APConnectivity,
+    APRadioStats,
+    APStats,
+    ConnectivityMetric,
+    ConnectivityStatus,
+    RadioBand,
+    WiFiAPStatsResponse,
+    WiFiClientStats,
+    WiFiConnectivityResponse,
+    WiFiHealthSummary,
+    WiFiStatsDetail,
+    WiFiStatsDetailsResponse,
+)
 from .zbf_matrix import ApplicationBlockRule, ZoneNetworkAssignment, ZonePolicy, ZonePolicyMatrix
 
 __all__ = [
@@ -43,9 +116,40 @@ __all__ = [
     "Client",
     "Network",
     "ACLRule",
+    "Alarm",
+    "AlarmAcknowledgement",
+    "AlarmCategory",
+    "AlarmListResponse",
+    "AlarmManifest",
+    "AlarmManifestEntry",
+    "AlarmScopeSettings",
+    "AlarmSeverity",
+    "AlarmStatus",
+    "AlarmScope",
+    "AlarmSummary",
+    "StaticDNSCreate",
+    "StaticDNSDevice",
+    "StaticDNSDevicesResponse",
+    "StaticDNSEntry",
+    "StaticDNSListResponse",
     "Voucher",
     "FirewallZone",
     "WANConnection",
+    "WANLoadBalancingMode",
+    "WANInterfaceState",
+    "WANInterfaceMode",
+    "WANInterface",
+    "WANInterfaceStatus",
+    "WANLoadBalancingConfig",
+    "WANLoadBalancingStatus",
+    "WANProviderCapabilities",
+    "ServiceProvider",
+    "WANPeakUsage",
+    "WANStatistics",
+    "WANDetails",
+    "WANEnrichedConfig",
+    "WANEnrichedConfiguration",
+    "WANDefaults",
     "DPICategory",
     "DPIApplication",
     "Country",
@@ -77,4 +181,34 @@ __all__ = [
     "BackupValidationResult",
     "RestoreOperation",
     "RestoreStatus",
+    "LogCategory",
+    "LogSeverity",
+    "LogStatus",
+    "SettingPreference",
+    "SystemLogEventParameter",
+    "SystemLogEntry",
+    "SystemLogCount",
+    "SystemLogCountResponse",
+    "AlertEventSetting",
+    "SystemLogSettings",
+    "SystemLogEntryList",
+    "ContentCategory",
+    "ContentFilteringAction",
+    "BlockedCategory",
+    "ContentFilteringProfile",
+    "ContentFilteringConfig",
+    "ContentFilteringUpdate",
+    "ContentCategoryInfo",
+    "RadioBand",
+    "ConnectivityStatus",
+    "APRadioStats",
+    "APStats",
+    "WiFiAPStatsResponse",
+    "WiFiClientStats",
+    "ConnectivityMetric",
+    "APConnectivity",
+    "WiFiConnectivityResponse",
+    "WiFiStatsDetail",
+    "WiFiStatsDetailsResponse",
+    "WiFiHealthSummary",
 ]
