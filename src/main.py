@@ -23,6 +23,8 @@ from .tools import firewall_zones as firewall_zones_tools
 from .tools import network_config as network_config_tools
 from .tools import networks as networks_tools
 from .tools import port_forwarding as port_fwd_tools
+from .tools import ports as ports_tools
+from .tools import reference_data as ref_tools
 from .tools import site_manager as site_manager_tools
 from .tools import sites as sites_tools
 from .tools import traffic_flows as traffic_flows_tools
@@ -856,6 +858,48 @@ async def execute_port_action(
     return await devices_tools.execute_port_action(
         site_id, device_id, port_idx, action, settings, params, confirm, dry_run
     )
+
+
+# Port Management Tools
+@mcp.tool()
+async def list_device_ports(
+    site_id: str,
+    device_id: str,
+    media_type: str | None = None,
+    up_only: bool = False,
+) -> list[dict]:
+    """List all ports for a device with optional filtering."""
+    return await ports_tools.list_device_ports(site_id, device_id, settings, media_type, up_only)
+
+
+@mcp.tool()
+async def get_port_details(site_id: str, device_id: str, port_idx: int) -> dict:
+    """Get detailed information for a specific port."""
+    return await ports_tools.get_port_details(site_id, device_id, port_idx, settings)
+
+
+@mcp.tool()
+async def get_port_statistics(site_id: str, device_id: str, port_idx: int) -> dict:
+    """Get real-time traffic statistics for a port."""
+    return await ports_tools.get_port_statistics(site_id, device_id, port_idx, settings)
+
+
+@mcp.tool()
+async def list_ports_by_media_type(site_id: str, media_type: str) -> list[dict]:
+    """List all ports across devices by media type (GE, SFP, SFP+, 2.5GE)."""
+    return await ports_tools.list_ports_by_media_type(site_id, media_type, settings)
+
+
+@mcp.tool()
+async def get_port_mac_table(site_id: str, device_mac: str, port_idx: int) -> list[dict]:
+    """Get MAC address table for a specific port."""
+    return await ports_tools.get_port_mac_table(site_id, device_mac, port_idx, settings)
+
+
+@mcp.tool()
+async def list_port_anomalies(site_id: str, device_mac: str | None = None) -> list[dict]:
+    """List AI-detected port anomalies for a site."""
+    return await ports_tools.list_port_anomalies(site_id, settings, device_mac)
 
 
 # Enhanced Client Actions
