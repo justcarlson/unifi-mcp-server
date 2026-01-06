@@ -109,6 +109,22 @@ class TestPortEntry:
         assert port.rx_rate_max == 1000000000
         assert port.tx_rate_max == 1000000000
 
+    def test_port_entry_with_float_rate_stats(self):
+        """Test PortEntry accepts float rate values from live API."""
+        from src.models.port import PortEntry
+
+        data = {
+            "port_idx": 1,
+            "media": "GE",
+            "rx_bytes-r": 1933.1365460515406,
+            "tx_bytes-r": 2270.272959437498,
+            "bytes-r": 4203.409505489039,
+        }
+        port = PortEntry(**data)
+        assert port.rx_rate == pytest.approx(1933.14, rel=0.01)
+        assert port.tx_rate == pytest.approx(2270.27, rel=0.01)
+        assert port.bytes_rate == pytest.approx(4203.41, rel=0.01)
+
     def test_port_entry_with_stp_config(self):
         """Test PortEntry with Spanning Tree Protocol fields."""
         from src.models.port import PortEntry
@@ -458,6 +474,34 @@ class TestPortStatistics:
         assert stats.tx_packets == 0
         assert stats.rx_rate == 0
         assert stats.tx_rate == 0
+
+    def test_port_statistics_with_float_rate_values(self):
+        """Test PortStatistics handles float rate values from API.
+
+        Regression test: UniFi API returns rate fields as floats (e.g., 37760.41390289201)
+        but the model originally expected integers.
+        """
+        from src.models.port import PortStatistics
+
+        data = {
+            "port_idx": 7,
+            "device_mac": "d8:b3:70:25:ef:27",
+            "rx_bytes": 84588181885,
+            "tx_bytes": 2477144665543,
+            "rx_packets": 238843799,
+            "tx_packets": 1847541236,
+            "rx_rate": 37760.41390289201,
+            "tx_rate": 1652557.508622977,
+            "rx_errors": 0,
+            "tx_errors": 0,
+            "rx_dropped": 0,
+            "tx_dropped": 0,
+        }
+        stats = PortStatistics(**data)
+        assert stats.rx_rate == 37760.41390289201
+        assert stats.tx_rate == 1652557.508622977
+        assert isinstance(stats.rx_rate, float)
+        assert isinstance(stats.tx_rate, float)
 
 
 class TestPortMediaType:

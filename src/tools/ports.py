@@ -44,8 +44,8 @@ async def list_device_ports(
     async with UniFiClient(settings) as client:
         await client.authenticate()
 
-        response = await client.get(f"/api/s/{site_id}/stat/device")
-        devices_data = response.get("data", []) if isinstance(response, dict) else response
+        response = await client.get(f"/ea/sites/{site_id}/devices")
+        devices_data = response if isinstance(response, list) else response.get("data", [])
 
         for device in devices_data:
             if device.get("_id") == device_id:
@@ -92,8 +92,8 @@ async def get_port_details(
     async with UniFiClient(settings) as client:
         await client.authenticate()
 
-        response = await client.get(f"/api/s/{site_id}/stat/device")
-        devices_data = response.get("data", []) if isinstance(response, dict) else response
+        response = await client.get(f"/ea/sites/{site_id}/devices")
+        devices_data = response if isinstance(response, list) else response.get("data", [])
 
         for device in devices_data:
             if device.get("_id") == device_id:
@@ -136,8 +136,8 @@ async def get_port_statistics(
     async with UniFiClient(settings) as client:
         await client.authenticate()
 
-        response = await client.get(f"/api/s/{site_id}/stat/device")
-        devices_data = response.get("data", []) if isinstance(response, dict) else response
+        response = await client.get(f"/ea/sites/{site_id}/devices")
+        devices_data = response if isinstance(response, list) else response.get("data", [])
 
         for device in devices_data:
             if device.get("_id") == device_id:
@@ -191,8 +191,8 @@ async def list_ports_by_media_type(
     async with UniFiClient(settings) as client:
         await client.authenticate()
 
-        response = await client.get(f"/api/s/{site_id}/stat/device")
-        devices_data = response.get("data", []) if isinstance(response, dict) else response
+        response = await client.get(f"/ea/sites/{site_id}/devices")
+        devices_data = response if isinstance(response, list) else response.get("data", [])
 
         matching_ports = []
         for device in devices_data:
@@ -220,6 +220,10 @@ async def get_port_mac_table(
 ) -> list[dict[str, Any]]:
     """Get MAC address table for a specific port.
 
+    Extracts MAC table entries from the port_table data in device stats.
+    Note: MAC table data is only available when the port has connected devices
+    and the switch supports MAC address learning.
+
     Args:
         site_id: Site identifier
         device_mac: Device MAC address
@@ -239,14 +243,15 @@ async def get_port_mac_table(
     async with UniFiClient(settings) as client:
         await client.authenticate()
 
-        response = await client.get(f"/v2/api/site/{site_id}/ports/mac-tables")
+        # Use the standard devices endpoint which includes port_table with mac_table
+        response = await client.get(f"/ea/sites/{site_id}/devices")
         devices_data = response if isinstance(response, list) else response.get("data", [])
 
         for device in devices_data:
             if device.get("mac", "").lower() == device_mac.lower():
-                ports = device.get("ports", [])
+                port_table = device.get("port_table", [])
 
-                for port in ports:
+                for port in port_table:
                     if port.get("port_idx") == port_idx:
                         mac_table = port.get("mac_table", [])
                         entries = [MACTableEntry(**entry).model_dump() for entry in mac_table]
@@ -362,8 +367,8 @@ async def update_port_config(
     async with UniFiClient(settings) as client:
         await client.authenticate()
 
-        response = await client.get(f"/api/s/{site_id}/stat/device")
-        devices_data = response.get("data", []) if isinstance(response, dict) else response
+        response = await client.get(f"/ea/sites/{site_id}/devices")
+        devices_data = response if isinstance(response, list) else response.get("data", [])
 
         device = None
         for d in devices_data:
@@ -404,7 +409,7 @@ async def update_port_config(
         updated_overrides.append(new_override)
 
         update_data = {"port_overrides": updated_overrides}
-        await client.put(f"/api/s/{site_id}/rest/device/{device_id}", json_data=update_data)
+        await client.put(f"/ea/sites/{site_id}/devices/{device_id}", json_data=update_data)
 
         logger.info(f"Updated port {port_idx} on device {device_id}")
         log_audit(
@@ -479,8 +484,8 @@ async def set_port_poe_mode(
     async with UniFiClient(settings) as client:
         await client.authenticate()
 
-        response = await client.get(f"/api/s/{site_id}/stat/device")
-        devices_data = response.get("data", []) if isinstance(response, dict) else response
+        response = await client.get(f"/ea/sites/{site_id}/devices")
+        devices_data = response if isinstance(response, list) else response.get("data", [])
 
         device = None
         for d in devices_data:
@@ -514,7 +519,7 @@ async def set_port_poe_mode(
         updated_overrides.append(new_override)
 
         update_data = {"port_overrides": updated_overrides}
-        await client.put(f"/api/s/{site_id}/rest/device/{device_id}", json_data=update_data)
+        await client.put(f"/ea/sites/{site_id}/devices/{device_id}", json_data=update_data)
 
         logger.info(f"Set PoE mode '{poe_mode}' on port {port_idx} of device {device_id}")
         log_audit(
@@ -587,8 +592,8 @@ async def set_port_vlan(
     async with UniFiClient(settings) as client:
         await client.authenticate()
 
-        response = await client.get(f"/api/s/{site_id}/stat/device")
-        devices_data = response.get("data", []) if isinstance(response, dict) else response
+        response = await client.get(f"/ea/sites/{site_id}/devices")
+        devices_data = response if isinstance(response, list) else response.get("data", [])
 
         device = None
         for d in devices_data:
@@ -627,7 +632,7 @@ async def set_port_vlan(
         updated_overrides.append(new_override)
 
         update_data = {"port_overrides": updated_overrides}
-        await client.put(f"/api/s/{site_id}/rest/device/{device_id}", json_data=update_data)
+        await client.put(f"/ea/sites/{site_id}/devices/{device_id}", json_data=update_data)
 
         logger.info(f"Set VLAN '{native_vlan_id}' on port {port_idx} of device {device_id}")
         log_audit(

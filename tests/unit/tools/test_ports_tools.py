@@ -1,6 +1,6 @@
 """Unit tests for src/tools/ports.py."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
@@ -26,6 +26,145 @@ def create_mock_client(mock_response):
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=False)
     return mock_client
+
+
+class TestPortToolsEndpointUsage:
+    """Verify port tools use /ea/sites/ endpoints for proper API translation.
+
+    Bug: Hardcoded /api/s/ endpoints bypassed client translation, causing 404s.
+    Fix: Use /ea/sites/{site_id}/devices which translates for all API types.
+    """
+
+    @pytest.mark.asyncio
+    async def test_list_device_ports_uses_ea_sites_endpoint(self, mock_settings):
+        """list_device_ports must call /ea/sites/default/devices endpoint."""
+        from src.tools.ports import list_device_ports
+
+        device = {
+            "_id": "507f1f77bcf86cd799439011",
+            "mac": "e4:38:83:91:6d:2d",
+            "port_table": [{"port_idx": 1, "media": "GE", "up": True}],
+        }
+        mock_response = [device]
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client = create_mock_client(mock_response)
+            mock_client_class.return_value = mock_client
+
+            await list_device_ports("default", "507f1f77bcf86cd799439011", mock_settings)
+
+            mock_client.get.assert_called_once()
+            endpoint = mock_client.get.call_args[0][0]
+
+            assert endpoint.startswith("/ea/sites/"), (
+                f"Expected /ea/sites/ prefix, got: {endpoint}. "
+                "Port tools must use translatable endpoint format."
+            )
+            assert endpoint == "/ea/sites/default/devices"
+
+    @pytest.mark.asyncio
+    async def test_get_port_details_uses_ea_sites_endpoint(self, mock_settings):
+        """get_port_details must call /ea/sites/default/devices endpoint."""
+        from src.tools.ports import get_port_details
+
+        device = {
+            "_id": "507f1f77bcf86cd799439011",
+            "mac": "e4:38:83:91:6d:2d",
+            "port_table": [{"port_idx": 1, "media": "GE", "up": True}],
+        }
+        mock_response = [device]
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client = create_mock_client(mock_response)
+            mock_client_class.return_value = mock_client
+
+            await get_port_details("default", "507f1f77bcf86cd799439011", 1, mock_settings)
+
+            mock_client.get.assert_called_once()
+            endpoint = mock_client.get.call_args[0][0]
+            assert endpoint == "/ea/sites/default/devices"
+
+    @pytest.mark.asyncio
+    async def test_get_port_statistics_uses_ea_sites_endpoint(self, mock_settings):
+        """get_port_statistics must call /ea/sites/default/devices endpoint."""
+        from src.tools.ports import get_port_statistics
+
+        device = {
+            "_id": "507f1f77bcf86cd799439011",
+            "mac": "e4:38:83:91:6d:2d",
+            "port_table": [{"port_idx": 1, "media": "GE", "up": True}],
+        }
+        mock_response = [device]
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client = create_mock_client(mock_response)
+            mock_client_class.return_value = mock_client
+
+            await get_port_statistics("default", "507f1f77bcf86cd799439011", 1, mock_settings)
+
+            mock_client.get.assert_called_once()
+            endpoint = mock_client.get.call_args[0][0]
+            assert endpoint == "/ea/sites/default/devices"
+
+    @pytest.mark.asyncio
+    async def test_list_ports_by_media_type_uses_ea_sites_endpoint(self, mock_settings):
+        """list_ports_by_media_type must call /ea/sites/default/devices endpoint."""
+        from src.tools.ports import list_ports_by_media_type
+
+        device = {
+            "_id": "507f1f77bcf86cd799439011",
+            "mac": "e4:38:83:91:6d:2d",
+            "port_table": [{"port_idx": 1, "media": "GE", "up": True}],
+        }
+        mock_response = [device]
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client = create_mock_client(mock_response)
+            mock_client_class.return_value = mock_client
+
+            await list_ports_by_media_type("default", "GE", mock_settings)
+
+            mock_client.get.assert_called_once()
+            endpoint = mock_client.get.call_args[0][0]
+            assert endpoint == "/ea/sites/default/devices"
+
+    @pytest.mark.asyncio
+    async def test_update_port_config_uses_ea_sites_endpoints(self, mock_settings):
+        """update_port_config must use /ea/sites/ endpoints for GET and PUT."""
+        from src.tools.ports import update_port_config
+
+        device = {
+            "_id": "507f1f77bcf86cd799439011",
+            "mac": "e4:38:83:91:6d:2d",
+            "port_table": [{"port_idx": 1, "media": "GE", "up": True}],
+            "port_overrides": [],
+        }
+
+        mock_client = AsyncMock()
+        mock_client.get = AsyncMock(return_value=[device])
+        mock_client.put = AsyncMock(return_value={"data": [device]})
+        mock_client.authenticate = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client_class.return_value = mock_client
+
+            await update_port_config(
+                "default",
+                "507f1f77bcf86cd799439011",
+                1,
+                mock_settings,
+                name="Test Port",
+                confirm=True,
+            )
+
+            get_endpoint = mock_client.get.call_args[0][0]
+            assert get_endpoint == "/ea/sites/default/devices"
+
+            mock_client.put.assert_called_once()
+            put_endpoint = mock_client.put.call_args[0][0]
+            assert put_endpoint.startswith("/ea/sites/")
 
 
 DEVICE_ID_1 = "507f1f77bcf86cd799439011"
@@ -354,7 +493,7 @@ class TestGetPortMacTable:
         mock_response = [
             {
                 "mac": DEVICE_MAC_2,
-                "ports": [
+                "port_table": [
                     {
                         "port_idx": 3,
                         "mac_table": [
@@ -382,7 +521,7 @@ class TestGetPortMacTable:
         mock_response = [
             {
                 "mac": DEVICE_MAC_2,
-                "ports": [
+                "port_table": [
                     {
                         "port_idx": 3,
                         "mac_table": [],
@@ -417,7 +556,7 @@ class TestGetPortMacTable:
         mock_response = [
             {
                 "mac": DEVICE_MAC_2,
-                "ports": [
+                "port_table": [
                     {"port_idx": 1, "mac_table": []},
                     {"port_idx": 2, "mac_table": []},
                 ],
