@@ -7,7 +7,10 @@ from ..config import Settings
 from ..models.port import MACTableEntry, PortAnomaly, PortEntry, PortStatistics
 from ..utils import (
     ResourceNotFoundError,
+    ValidationError,
     get_logger,
+    log_audit,
+    validate_confirmation,
     validate_mac_address,
     validate_site_id,
 )
@@ -288,3 +291,356 @@ async def list_port_anomalies(
 
         logger.info(f"Found {len(anomalies)} port anomalies in site {site_id}")
         return anomalies
+
+
+VALID_POE_MODES = {"off", "auto", "pasv24"}
+
+
+async def update_port_config(
+    site_id: str,
+    device_id: str,
+    port_idx: int,
+    settings: Settings,
+    name: str | None = None,
+    poe_mode: str | None = None,
+    speed: int | None = None,
+    native_vlan_id: str | None = None,
+    confirm: bool = False,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Update port configuration settings.
+
+    Args:
+        site_id: Site identifier
+        device_id: Device identifier
+        port_idx: Port index (1-based)
+        settings: Application settings
+        name: New port display name
+        poe_mode: PoE mode (off, auto, pasv24)
+        speed: Port speed override in Mbps
+        native_vlan_id: Native VLAN network configuration ID
+        confirm: Must be True to execute (safety)
+        dry_run: Preview changes without applying
+
+    Returns:
+        Update result dictionary
+
+    Raises:
+        ValidationError: If confirm is False or invalid parameters provided
+        ResourceNotFoundError: If device or port not found
+    """
+    site_id = validate_site_id(site_id)
+    validate_confirmation(confirm, "port configuration operation")
+    logger = get_logger(__name__, settings.log_level)
+
+    if poe_mode is not None and poe_mode not in VALID_POE_MODES:
+        raise ValidationError(
+            f"Invalid poe_mode '{poe_mode}'. Must be one of: {sorted(VALID_POE_MODES)}"
+        )
+
+    parameters = {
+        "site_id": site_id,
+        "device_id": device_id,
+        "port_idx": port_idx,
+        "name": name,
+        "poe_mode": poe_mode,
+        "speed": speed,
+        "native_vlan_id": native_vlan_id,
+    }
+
+    if dry_run:
+        logger.info(f"DRY RUN: Would update port {port_idx} on device {device_id}")
+        log_audit(
+            operation="update_port_config",
+            parameters=parameters,
+            result="dry_run",
+            site_id=site_id,
+            dry_run=True,
+        )
+        return {"dry_run": True, "would_update": parameters}
+
+    async with UniFiClient(settings) as client:
+        await client.authenticate()
+
+        response = await client.get(f"/api/s/{site_id}/stat/device")
+        devices_data = response.get("data", []) if isinstance(response, dict) else response
+
+        device = None
+        for d in devices_data:
+            if d.get("_id") == device_id:
+                device = d
+                break
+
+        if not device:
+            raise ResourceNotFoundError("device", device_id)
+
+        port_table = device.get("port_table", [])
+        port_exists = any(p.get("port_idx") == port_idx for p in port_table)
+        if not port_exists:
+            raise ResourceNotFoundError("port", str(port_idx))
+
+        port_overrides = device.get("port_overrides", [])
+        existing_override = None
+        for override in port_overrides:
+            if override.get("port_idx") == port_idx:
+                existing_override = override
+                break
+
+        if existing_override:
+            new_override = existing_override.copy()
+        else:
+            new_override = {"port_idx": port_idx}
+
+        if name is not None:
+            new_override["name"] = name
+        if poe_mode is not None:
+            new_override["poe_mode"] = poe_mode
+        if speed is not None:
+            new_override["speed"] = speed
+        if native_vlan_id is not None:
+            new_override["native_networkconf_id"] = native_vlan_id
+
+        updated_overrides = [o for o in port_overrides if o.get("port_idx") != port_idx]
+        updated_overrides.append(new_override)
+
+        update_data = {"port_overrides": updated_overrides}
+        await client.put(f"/api/s/{site_id}/rest/device/{device_id}", json_data=update_data)
+
+        logger.info(f"Updated port {port_idx} on device {device_id}")
+        log_audit(
+            operation="update_port_config",
+            parameters=parameters,
+            result="success",
+            site_id=site_id,
+        )
+
+        return {
+            "success": True,
+            "port_idx": port_idx,
+            "device_id": device_id,
+            "changes": new_override,
+        }
+
+
+async def set_port_poe_mode(
+    site_id: str,
+    device_id: str,
+    port_idx: int,
+    poe_mode: str,
+    settings: Settings,
+    confirm: bool = False,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Set PoE mode for a specific port.
+
+    Args:
+        site_id: Site identifier
+        device_id: Device identifier
+        port_idx: Port index (1-based)
+        poe_mode: PoE mode (off, auto, pasv24)
+        settings: Application settings
+        confirm: Must be True to execute (safety)
+        dry_run: Preview changes without applying
+
+    Returns:
+        Update result dictionary
+
+    Raises:
+        ValidationError: If confirm is False or invalid poe_mode provided
+        ResourceNotFoundError: If device or port not found
+    """
+    site_id = validate_site_id(site_id)
+    validate_confirmation(confirm, "port PoE configuration operation")
+    logger = get_logger(__name__, settings.log_level)
+
+    if poe_mode not in VALID_POE_MODES:
+        raise ValidationError(
+            f"Invalid poe_mode '{poe_mode}'. Must be one of: {sorted(VALID_POE_MODES)}"
+        )
+
+    parameters = {
+        "site_id": site_id,
+        "device_id": device_id,
+        "port_idx": port_idx,
+        "poe_mode": poe_mode,
+    }
+
+    if dry_run:
+        logger.info(f"DRY RUN: Would set PoE mode '{poe_mode}' on port {port_idx}")
+        log_audit(
+            operation="set_port_poe_mode",
+            parameters=parameters,
+            result="dry_run",
+            site_id=site_id,
+            dry_run=True,
+        )
+        return {"dry_run": True, "would_set_poe_mode": poe_mode, "port_idx": port_idx}
+
+    async with UniFiClient(settings) as client:
+        await client.authenticate()
+
+        response = await client.get(f"/api/s/{site_id}/stat/device")
+        devices_data = response.get("data", []) if isinstance(response, dict) else response
+
+        device = None
+        for d in devices_data:
+            if d.get("_id") == device_id:
+                device = d
+                break
+
+        if not device:
+            raise ResourceNotFoundError("device", device_id)
+
+        port_table = device.get("port_table", [])
+        port_exists = any(p.get("port_idx") == port_idx for p in port_table)
+        if not port_exists:
+            raise ResourceNotFoundError("port", str(port_idx))
+
+        port_overrides = device.get("port_overrides", [])
+        existing_override = None
+        for override in port_overrides:
+            if override.get("port_idx") == port_idx:
+                existing_override = override
+                break
+
+        if existing_override:
+            new_override = existing_override.copy()
+        else:
+            new_override = {"port_idx": port_idx}
+
+        new_override["poe_mode"] = poe_mode
+
+        updated_overrides = [o for o in port_overrides if o.get("port_idx") != port_idx]
+        updated_overrides.append(new_override)
+
+        update_data = {"port_overrides": updated_overrides}
+        await client.put(f"/api/s/{site_id}/rest/device/{device_id}", json_data=update_data)
+
+        logger.info(f"Set PoE mode '{poe_mode}' on port {port_idx} of device {device_id}")
+        log_audit(
+            operation="set_port_poe_mode",
+            parameters=parameters,
+            result="success",
+            site_id=site_id,
+        )
+
+        return {
+            "success": True,
+            "port_idx": port_idx,
+            "device_id": device_id,
+            "poe_mode": poe_mode,
+        }
+
+
+async def set_port_vlan(
+    site_id: str,
+    device_id: str,
+    port_idx: int,
+    native_vlan_id: str,
+    settings: Settings,
+    tagged_vlan_ids: list[str] | None = None,
+    confirm: bool = False,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Set VLAN configuration for a specific port.
+
+    Args:
+        site_id: Site identifier
+        device_id: Device identifier
+        port_idx: Port index (1-based)
+        native_vlan_id: Native VLAN network configuration ID
+        settings: Application settings
+        tagged_vlan_ids: List of tagged VLAN network configuration IDs
+        confirm: Must be True to execute (safety)
+        dry_run: Preview changes without applying
+
+    Returns:
+        Update result dictionary
+
+    Raises:
+        ValidationError: If confirm is False
+        ResourceNotFoundError: If device or port not found
+    """
+    site_id = validate_site_id(site_id)
+    validate_confirmation(confirm, "port VLAN configuration operation")
+    logger = get_logger(__name__, settings.log_level)
+
+    parameters = {
+        "site_id": site_id,
+        "device_id": device_id,
+        "port_idx": port_idx,
+        "native_vlan_id": native_vlan_id,
+        "tagged_vlan_ids": tagged_vlan_ids,
+    }
+
+    if dry_run:
+        logger.info(f"DRY RUN: Would set VLAN on port {port_idx}")
+        log_audit(
+            operation="set_port_vlan",
+            parameters=parameters,
+            result="dry_run",
+            site_id=site_id,
+            dry_run=True,
+        )
+        return {"dry_run": True, "would_set_vlan": native_vlan_id, "port_idx": port_idx}
+
+    async with UniFiClient(settings) as client:
+        await client.authenticate()
+
+        response = await client.get(f"/api/s/{site_id}/stat/device")
+        devices_data = response.get("data", []) if isinstance(response, dict) else response
+
+        device = None
+        for d in devices_data:
+            if d.get("_id") == device_id:
+                device = d
+                break
+
+        if not device:
+            raise ResourceNotFoundError("device", device_id)
+
+        port_table = device.get("port_table", [])
+        port_exists = any(p.get("port_idx") == port_idx for p in port_table)
+        if not port_exists:
+            raise ResourceNotFoundError("port", str(port_idx))
+
+        port_overrides = device.get("port_overrides", [])
+        existing_override = None
+        for override in port_overrides:
+            if override.get("port_idx") == port_idx:
+                existing_override = override
+                break
+
+        if existing_override:
+            new_override = existing_override.copy()
+        else:
+            new_override = {"port_idx": port_idx}
+
+        new_override["native_networkconf_id"] = native_vlan_id
+
+        if tagged_vlan_ids is not None:
+            new_override["tagged_vlan_mgmt"] = "custom"
+            new_override["voice_networkconf_id"] = ""
+            new_override["excluded_networkconf_ids"] = []
+
+        updated_overrides = [o for o in port_overrides if o.get("port_idx") != port_idx]
+        updated_overrides.append(new_override)
+
+        update_data = {"port_overrides": updated_overrides}
+        await client.put(f"/api/s/{site_id}/rest/device/{device_id}", json_data=update_data)
+
+        logger.info(f"Set VLAN '{native_vlan_id}' on port {port_idx} of device {device_id}")
+        log_audit(
+            operation="set_port_vlan",
+            parameters=parameters,
+            result="success",
+            site_id=site_id,
+        )
+
+        return {
+            "success": True,
+            "port_idx": port_idx,
+            "device_id": device_id,
+            "native_vlan_id": native_vlan_id,
+            "tagged_vlan_ids": tagged_vlan_ids,
+        }

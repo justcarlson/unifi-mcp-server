@@ -902,6 +902,64 @@ async def list_port_anomalies(site_id: str, device_mac: str | None = None) -> li
     return await ports_tools.list_port_anomalies(site_id, settings, device_mac)
 
 
+@mcp.tool()
+async def unifi_update_port_config(
+    site_id: str,
+    device_id: str,
+    port_idx: int,
+    name: str | None = None,
+    poe_mode: str | None = None,
+    speed: int | None = None,
+    native_vlan_id: str | None = None,
+    confirm: bool = False,
+    dry_run: bool = False,
+) -> dict:
+    """Update port configuration settings (requires confirm=True)."""
+    return await ports_tools.update_port_config(
+        site_id,
+        device_id,
+        port_idx,
+        settings,
+        name,
+        poe_mode,
+        speed,
+        native_vlan_id,
+        confirm,
+        dry_run,
+    )
+
+
+@mcp.tool()
+async def unifi_set_port_poe_mode(
+    site_id: str,
+    device_id: str,
+    port_idx: int,
+    poe_mode: str,
+    confirm: bool = False,
+    dry_run: bool = False,
+) -> dict:
+    """Set PoE mode for a specific port (requires confirm=True). Valid modes: off, auto, pasv24."""
+    return await ports_tools.set_port_poe_mode(
+        site_id, device_id, port_idx, poe_mode, settings, confirm, dry_run
+    )
+
+
+@mcp.tool()
+async def unifi_set_port_vlan(
+    site_id: str,
+    device_id: str,
+    port_idx: int,
+    native_vlan_id: str,
+    tagged_vlan_ids: list[str] | None = None,
+    confirm: bool = False,
+    dry_run: bool = False,
+) -> dict:
+    """Set VLAN configuration for a specific port (requires confirm=True)."""
+    return await ports_tools.set_port_vlan(
+        site_id, device_id, port_idx, native_vlan_id, settings, tagged_vlan_ids, confirm, dry_run
+    )
+
+
 # Enhanced Client Actions
 @mcp.tool()
 async def authorize_guest(

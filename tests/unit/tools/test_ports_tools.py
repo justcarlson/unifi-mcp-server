@@ -527,3 +527,343 @@ class TestListPortAnomalies:
             result = await list_port_anomalies("default", mock_settings)
 
             assert len(result) == 1
+
+
+class TestUpdatePortConfig:
+    @pytest.mark.asyncio
+    async def test_update_port_config_requires_confirm(self, mock_settings):
+        from src.tools.ports import update_port_config
+
+        with pytest.raises(ValidationError):
+            await update_port_config("default", DEVICE_ID_1, 1, mock_settings, name="New Name")
+
+    @pytest.mark.asyncio
+    async def test_update_port_config_dry_run(self, mock_settings):
+        from src.tools.ports import update_port_config
+
+        device = make_device_with_ports(port_count=8)
+        mock_response = {"data": [device]}
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client_class.return_value = create_mock_client(mock_response)
+
+            result = await update_port_config(
+                "default",
+                DEVICE_ID_1,
+                1,
+                mock_settings,
+                name="New Name",
+                confirm=True,
+                dry_run=True,
+            )
+
+            assert result["dry_run"] is True
+            assert "would_update" in result
+
+    @pytest.mark.asyncio
+    async def test_update_port_config_success(self, mock_settings):
+        from src.tools.ports import update_port_config
+
+        device = make_device_with_ports(port_count=8)
+        mock_response = {"data": [device]}
+
+        mock_client = AsyncMock()
+        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.put = AsyncMock(return_value={"data": [device]})
+        mock_client.authenticate = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client_class.return_value = mock_client
+
+            result = await update_port_config(
+                "default",
+                DEVICE_ID_1,
+                1,
+                mock_settings,
+                name="New Port Name",
+                confirm=True,
+            )
+
+            assert result["success"] is True
+            assert result["port_idx"] == 1
+            mock_client.put.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_update_port_config_device_not_found(self, mock_settings):
+        from src.tools.ports import update_port_config
+
+        mock_response = {"data": []}
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client_class.return_value = create_mock_client(mock_response)
+
+            with pytest.raises(ResourceNotFoundError, match="device"):
+                await update_port_config(
+                    "default",
+                    DEVICE_ID_1,
+                    1,
+                    mock_settings,
+                    name="Test",
+                    confirm=True,
+                )
+
+    @pytest.mark.asyncio
+    async def test_update_port_config_port_not_found(self, mock_settings):
+        from src.tools.ports import update_port_config
+
+        device = make_device_with_ports(port_count=4)
+        mock_response = {"data": [device]}
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client_class.return_value = create_mock_client(mock_response)
+
+            with pytest.raises(ResourceNotFoundError, match="port"):
+                await update_port_config(
+                    "default",
+                    DEVICE_ID_1,
+                    99,
+                    mock_settings,
+                    name="Test",
+                    confirm=True,
+                )
+
+    @pytest.mark.asyncio
+    async def test_update_port_config_multiple_fields(self, mock_settings):
+        from src.tools.ports import update_port_config
+
+        device = make_device_with_ports(port_count=8)
+        mock_response = {"data": [device]}
+
+        mock_client = AsyncMock()
+        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.put = AsyncMock(return_value={"data": [device]})
+        mock_client.authenticate = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client_class.return_value = mock_client
+
+            result = await update_port_config(
+                "default",
+                DEVICE_ID_1,
+                1,
+                mock_settings,
+                name="New Name",
+                poe_mode="auto",
+                speed=100,
+                confirm=True,
+            )
+
+            assert result["success"] is True
+
+
+class TestSetPortPoeMode:
+    @pytest.mark.asyncio
+    async def test_set_port_poe_mode_requires_confirm(self, mock_settings):
+        from src.tools.ports import set_port_poe_mode
+
+        with pytest.raises(ValidationError):
+            await set_port_poe_mode("default", DEVICE_ID_1, 1, "auto", mock_settings)
+
+    @pytest.mark.asyncio
+    async def test_set_port_poe_mode_dry_run(self, mock_settings):
+        from src.tools.ports import set_port_poe_mode
+
+        device = make_device_with_ports(port_count=8)
+        mock_response = {"data": [device]}
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client_class.return_value = create_mock_client(mock_response)
+
+            result = await set_port_poe_mode(
+                "default",
+                DEVICE_ID_1,
+                1,
+                "auto",
+                mock_settings,
+                confirm=True,
+                dry_run=True,
+            )
+
+            assert result["dry_run"] is True
+            assert "would_set_poe_mode" in result
+
+    @pytest.mark.asyncio
+    async def test_set_port_poe_mode_success(self, mock_settings):
+        from src.tools.ports import set_port_poe_mode
+
+        device = make_device_with_ports(port_count=8)
+        mock_response = {"data": [device]}
+
+        mock_client = AsyncMock()
+        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.put = AsyncMock(return_value={"data": [device]})
+        mock_client.authenticate = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client_class.return_value = mock_client
+
+            result = await set_port_poe_mode(
+                "default", DEVICE_ID_1, 1, "auto", mock_settings, confirm=True
+            )
+
+            assert result["success"] is True
+            assert result["poe_mode"] == "auto"
+
+    @pytest.mark.asyncio
+    async def test_set_port_poe_mode_invalid_mode(self, mock_settings):
+        from src.tools.ports import set_port_poe_mode
+
+        with pytest.raises(ValidationError, match="poe_mode"):
+            await set_port_poe_mode(
+                "default",
+                DEVICE_ID_1,
+                1,
+                "invalid_mode",
+                mock_settings,
+                confirm=True,
+            )
+
+    @pytest.mark.asyncio
+    async def test_set_port_poe_mode_off(self, mock_settings):
+        from src.tools.ports import set_port_poe_mode
+
+        device = make_device_with_ports(port_count=8)
+        mock_response = {"data": [device]}
+
+        mock_client = AsyncMock()
+        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.put = AsyncMock(return_value={"data": [device]})
+        mock_client.authenticate = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client_class.return_value = mock_client
+
+            result = await set_port_poe_mode(
+                "default", DEVICE_ID_1, 1, "off", mock_settings, confirm=True
+            )
+
+            assert result["success"] is True
+            assert result["poe_mode"] == "off"
+
+
+class TestSetPortVlan:
+    @pytest.mark.asyncio
+    async def test_set_port_vlan_requires_confirm(self, mock_settings):
+        from src.tools.ports import set_port_vlan
+
+        with pytest.raises(ValidationError):
+            await set_port_vlan(
+                "default",
+                DEVICE_ID_1,
+                1,
+                "network-id-123",
+                mock_settings,
+            )
+
+    @pytest.mark.asyncio
+    async def test_set_port_vlan_dry_run(self, mock_settings):
+        from src.tools.ports import set_port_vlan
+
+        device = make_device_with_ports(port_count=8)
+        mock_response = {"data": [device]}
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client_class.return_value = create_mock_client(mock_response)
+
+            result = await set_port_vlan(
+                "default",
+                DEVICE_ID_1,
+                1,
+                "network-id-123",
+                mock_settings,
+                confirm=True,
+                dry_run=True,
+            )
+
+            assert result["dry_run"] is True
+            assert "would_set_vlan" in result
+
+    @pytest.mark.asyncio
+    async def test_set_port_vlan_success(self, mock_settings):
+        from src.tools.ports import set_port_vlan
+
+        device = make_device_with_ports(port_count=8)
+        mock_response = {"data": [device]}
+
+        mock_client = AsyncMock()
+        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.put = AsyncMock(return_value={"data": [device]})
+        mock_client.authenticate = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client_class.return_value = mock_client
+
+            result = await set_port_vlan(
+                "default",
+                DEVICE_ID_1,
+                1,
+                "network-id-123",
+                mock_settings,
+                confirm=True,
+            )
+
+            assert result["success"] is True
+            assert result["native_vlan_id"] == "network-id-123"
+
+    @pytest.mark.asyncio
+    async def test_set_port_vlan_with_tagged_vlans(self, mock_settings):
+        from src.tools.ports import set_port_vlan
+
+        device = make_device_with_ports(port_count=8)
+        mock_response = {"data": [device]}
+
+        mock_client = AsyncMock()
+        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.put = AsyncMock(return_value={"data": [device]})
+        mock_client.authenticate = AsyncMock()
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client_class.return_value = mock_client
+
+            result = await set_port_vlan(
+                "default",
+                DEVICE_ID_1,
+                1,
+                "network-id-123",
+                mock_settings,
+                tagged_vlan_ids=["network-id-200", "network-id-300"],
+                confirm=True,
+            )
+
+            assert result["success"] is True
+
+    @pytest.mark.asyncio
+    async def test_set_port_vlan_device_not_found(self, mock_settings):
+        from src.tools.ports import set_port_vlan
+
+        mock_response = {"data": []}
+
+        with patch("src.tools.ports.UniFiClient") as mock_client_class:
+            mock_client_class.return_value = create_mock_client(mock_response)
+
+            with pytest.raises(ResourceNotFoundError, match="device"):
+                await set_port_vlan(
+                    "default",
+                    DEVICE_ID_1,
+                    1,
+                    "network-id-123",
+                    mock_settings,
+                    confirm=True,
+                )
